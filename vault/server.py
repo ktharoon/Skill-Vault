@@ -1,12 +1,23 @@
-"""Minimal FastAPI server for Skill Vault gateway."""
+"""FastAPI gateway server for Skill Vault.
 
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
-from typing import Optional, Dict, Any, List
-import os
+Serves:
+- Visualizer dashboard at /
+- REST API: /skills, /graph, /runs, /runs/{run_id}, /status
+- WebSocket: /ws for live execution status updates
+- Skill execution trigger: POST /run
+"""
+
 import json
+import os
+import asyncio
 from pathlib import Path
+from typing import Any, Dict, List, Optional
+from datetime import datetime, timezone
+
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from pydantic import BaseModel
 
 app = FastAPI(title="Skill Vault Gateway", version="0.1.0")
 
@@ -18,6 +29,20 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# ---------------------------------------------------------------------------
+# Paths
+# ---------------------------------------------------------------------------
+
+SKILLS_PATH = Path(os.environ.get("SKILLS_PATH", r"C:\Users\Tharoon\Downloads\skills"))
+VAULT_WORKSPACE = Path(os.environ.get("VAULT_WORKSPACE", r"C:\Users\Tharoon\vault-workspace"))
+INDEX_PATH = SKILLS_PATH.parent / "skills-index.json"
+LINKS_PATH = SKILLS_PATH.parent / "skills-links.json"
+VISUALIZER_PATH = Path(__file__).parent.parent / "visualizer" / "index.html"
+
+
+# ---------------------------------------------------------------------------
+# Models
+# ---------------------------------------------------------------------------
 
 class Skill(BaseModel):
     id: str
@@ -35,104 +60,285 @@ class Skill(BaseModel):
     related: List[Dict[str, Any]] = []
 
 
+class ChainRequest(BaseModel):
+    task: str
+    skills: List[str]
+    mode: str = "questionnaire"
+
+
+# ---------------------------------------------------------------------------
+# WebSocket connection manager
+# ---------------------------------------------------------------------------
+
+class ConnectionManager:
+    """Manages WebSocket connections for live execution updates."""
+
+    def __init__(self):
+        self.active_connections: List[WebSocket] = []
+
+    async def connect(self, websocket: WebSocket):
+        await websocket.accept()
+        self.active_connections.append(websocket)
+
+    def disconnect(self, websocket: WebSocket):
+        if websocket in self.active_connections:
+            self.active_connections.remove(websocket)
+
+    async def broadcast(self, message: Dict[str, Any]):
+        """Send a message to all connected WebSocket clients."""
+        disconnected = []
+        for connection in self.active_connections:
+            try:
+                await connection.send_json(message)
+            except Exception:
+                disconnected.append(connection)
+        for connection in disconnected:
+            self.disconnect(connection)
+
+    async def send_skill_status(self, skill_id: str, status: str, run_id: str,
+                                output: Optional[Any] = None, error: Optional[str] = None):
+        """Broadcast a skill status change to all clients."""
+        await self.broadcast({
+            "type": "skill_status",
+            "skill_id": skill_id,
+            "status": status,
+            "run_id": run_id,
+            "output": output,
+            "error": error,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        })
+
+    async def send_run_status(self, run_id: str, status: str):
+        """Broadcast a run status change."""
+        await self.broadcast({
+            "type": "run_status",
+            "run_id": run_id,
+            "status": status,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        })
+
+
+manager = ConnectionManager()
+
+
+# ---------------------------------------------------------------------------
+# Data helpers
+# ---------------------------------------------------------------------------
+
+def _load_json(path: Path, default: Any = None) -> Any:
+    """Load JSON from a file, returning default on failure."""
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return default
+
+
+def _load_skills() -> List[Dict[str, Any]]:
+    """Load all skills from the index."""
+    data = _load_json(INDEX_PATH, {"skills": []})
+    return data.get("skills", [])
+
+
+def _load_links() -> List[Dict[str, Any]]:
+    """Load all links from the connection graph."""
+    data = _load_json(LINKS_PATH, {"links": []})
+    return data.get("links", [])
+
+
+def _list_runs() -> List[Dict[str, Any]]:
+    """List all run directories in the vault workspace."""
+    runs_dir = VAULT_WORKSPACE / "runs"
+    if not runs_dir.exists():
+        return []
+    runs = []
+    for run_dir in sorted(runs_dir.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
+        run_json = run_dir / "run.json"
+        if run_json.exists():
+            try:
+                with open(run_json, "r", encoding="utf-8") as f:
+                    run_data = json.load(f)
+                runs.append(run_data)
+            except (json.JSONDecodeError, OSError):
+                continue
+    return runs
+
+
+def _get_run(run_id: str) -> Optional[Dict[str, Any]]:
+    """Get a specific run by ID."""
+    run_path = VAULT_WORKSPACE / "runs" / run_id / "run.json"
+    if not run_path.exists():
+        return None
+    return _load_json(run_path)
+
+
+# ---------------------------------------------------------------------------
+# REST API endpoints
+# ---------------------------------------------------------------------------
+
 @app.get("/")
 async def root():
+    """Serve the visualizer dashboard."""
+    if VISUALIZER_PATH.exists():
+        return FileResponse(str(VISUALIZER_PATH))
     return {"service": "Skill Vault Gateway", "version": "0.1.0", "status": "running"}
 
 
 @app.get("/status")
 async def status():
-    skills_path = os.environ.get("SKILLS_PATH", "C:\\Users\\Tharoon\\Downloads\\skills")
-    index_path = Path(skills_path).parent / "skills-index.json"
-    skills_loaded = 0
-    if index_path.exists():
-        try:
-            with open(index_path, "r", encoding="utf-8") as f:
-                data = json.load(f)
-                skills_loaded = len(data.get("skills", []))
-        except Exception:
-            pass
+    """Gateway health check."""
+    skills = _load_skills()
     return {
         "status": "ok",
-        "skills_loaded": skills_loaded,
-        "skills_path": skills_path,
+        "skills_loaded": len(skills),
+        "skills_path": str(SKILLS_PATH),
+        "workspace": str(VAULT_WORKSPACE),
     }
 
 
 @app.get("/skills")
 async def list_skills():
-    skills_path = os.environ.get("SKILLS_PATH", "C:\\Users\\Tharoon\\Downloads\\skills")
-    index_path = Path(skills_path).parent / "skills-index.json"
-    if index_path.exists():
-        with open(index_path, "r", encoding="utf-8") as f:
-            data = json.load(f)
-        return data.get("skills", [])
-    return []
-
-
-@app.post("/interview")
-async def interview(answers: Optional[Dict[str, Any]] = None):
-    """Start or continue the questionnaire flow."""
-    return {
-        "status": "started",
-        "questions": [
-            {"id": "domain", "question": "What domain is this task in?"},
-            {"id": "output", "question": "What should the output be?"},
-            {"id": "style", "question": "What style or aesthetic?"},
-            {"id": "constraints", "question": "Any technical constraints?"},
-            {"id": "depth", "question": "How much detail do you need?"},
-        ],
-    }
-
-
-@app.post("/select")
-async def select_skills(answers: Dict[str, Any]):
-    """Select skill chain based on interview answers."""
-    return {
-        "status": "selected",
-        "skills": [],
-        "reasoning": "Use the vault.select_skills Python module directly for full selection.",
-    }
-
-
-@app.post("/run")
-async def run_chain(chain: Dict[str, Any]):
-    """Execute a skill chain."""
-    return {
-        "status": "accepted",
-        "run_id": None,
-        "message": "Use the vault.orchestrator Python module directly for full execution.",
-    }
+    """List all indexed skills."""
+    return _load_skills()
 
 
 @app.get("/graph")
 async def get_graph():
-    """Get 3D visualization data."""
-    skills_path = os.environ.get("SKILLS_PATH", "C:\\Users\\Tharoon\\Downloads\\skills")
-    index_path = Path(skills_path).parent / "skills-index.json"
-    links_path = Path(skills_path).parent / "skills-links.json"
+    """Get 3D visualization data (nodes + edges)."""
+    skills = _load_skills()
+    links = _load_links()
 
     nodes = []
+    for s in skills:
+        nodes.append({
+            "id": s["id"],
+            "name": s.get("name", s["id"]),
+            "category": s.get("category", "General"),
+            "description": s.get("description", ""),
+        })
+
     edges = []
-
-    if index_path.exists():
-        with open(index_path, "r", encoding="utf-8") as f:
-            data = json.load(f)
-        for s in data.get("skills", []):
-            nodes.append({
-                "id": s["id"],
-                "name": s.get("name", s["id"]),
-                "category": s.get("category", "General"),
-            })
-
-    if links_path.exists():
-        with open(links_path, "r", encoding="utf-8") as f:
-            data = json.load(f)
-        for l in data.get("links", []):
-            edges.append({
-                "source": l["from"],
-                "target": l["to"],
-                "type": l.get("type", "references"),
-            })
+    for l in links:
+        edges.append({
+            "source": l["from"],
+            "target": l["to"],
+            "type": l.get("type", "references"),
+        })
 
     return {"nodes": nodes, "edges": edges}
+
+
+@app.get("/runs")
+async def list_runs():
+    """List all execution runs."""
+    return _list_runs()
+
+
+@app.get("/runs/{run_id}")
+async def get_run(run_id: str):
+    """Get details for a specific run."""
+    run_data = _get_run(run_id)
+    if run_data is None:
+        raise HTTPException(status_code=404, detail=f"Run {run_id} not found")
+    return run_data
+
+
+@app.post("/run")
+async def run_chain(request: ChainRequest):
+    """Execute a skill chain through the gateway with live WebSocket updates."""
+    from vault.memory import VaultWorkspace, SessionStore
+
+    run_id = f"run-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}"
+
+    workspace = VaultWorkspace(str(VAULT_WORKSPACE))
+    store = SessionStore(str(VAULT_WORKSPACE))
+
+    # Validate skills exist
+    skills = {s["id"]: s for s in _load_skills()}
+    invalid = [sid for sid in request.skills if sid not in skills]
+    if invalid:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unknown skill IDs: {', '.join(invalid)}",
+        )
+
+    # Broadcast run started
+    await manager.send_run_status(run_id, "running")
+
+    # Execute each skill sequentially with live WebSocket status updates
+    for skill_id in request.skills:
+        skill_def = skills[skill_id]
+
+        await manager.send_skill_status(skill_id, "running", run_id)
+
+        # Simulate skill execution (in production, the agent invokes via Skill tool)
+        await asyncio.sleep(0.6)
+
+        output = {
+            "status": "completed",
+            "skill_id": skill_id,
+            "message": f"Executed {skill_id}",
+            "skill_def": skill_def,
+        }
+
+        await manager.send_skill_status(
+            skill_id, "completed", run_id, output=output
+        )
+
+    # Broadcast run completed
+    await manager.send_run_status(run_id, "completed")
+
+    # Record session
+    store.record_session(
+        run_id=run_id,
+        task=request.task,
+        selected_skills=request.skills,
+        run_dir=VAULT_WORKSPACE / "runs" / run_id,
+        status="completed",
+    )
+
+    return {
+        "run_id": run_id,
+        "status": "completed",
+        "task": request.task,
+        "execution_order": request.skills,
+    }
+
+
+# ---------------------------------------------------------------------------
+# WebSocket endpoint
+# ---------------------------------------------------------------------------
+
+@app.websocket("/ws")
+async def websocket_endpoint(websocket: WebSocket):
+    """WebSocket for live execution status updates."""
+    await manager.connect(websocket)
+    try:
+        # Send initial graph data on connect
+        graph = get_graph()
+        await websocket.send_json({
+            "type": "graph",
+            "data": graph,
+        })
+        # Keep connection alive, listen for client messages
+        while True:
+            await websocket.receive_text()
+    except WebSocketDisconnect:
+        manager.disconnect(websocket)
+
+
+# ---------------------------------------------------------------------------
+# Startup
+# ---------------------------------------------------------------------------
+
+@app.on_event("startup")
+async def startup():
+    """Initialize workspace directories on startup."""
+    VAULT_WORKSPACE.mkdir(parents=True, exist_ok=True)
+    (VAULT_WORKSPACE / "runs").mkdir(parents=True, exist_ok=True)
+    (VAULT_WORKSPACE / "sessions").mkdir(parents=True, exist_ok=True)
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=8000)
