@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "skill-vault"
+version = "0.1.0"
+description = "Local AI Skill Orchestrator — indexes, connects, selects, chains, executes, and visualizes skills"
+readme = "README.md"
+requires-python = ">=3.8"
+authors = [
+    { name = "Tharoon" },
+]
+keywords = ["ai", "skills", "orchestrator", "mcp", "claude", "automation"]
+license = { text = "MIT" }
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+    "black>=23.0",
+    "flake8>=6.0",
+]
+
+[project.scripts]
+skill-vault = "vault.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["vault*"]
+
+[tool.setuptools.package-data]
+vault = ["*.py"]
