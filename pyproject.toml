@@ -11,7 +11,16 @@ requires-python = ">=3.8"
 authors = [
     { name = "Tharoon" },
 ]
-keywords = ["ai", "skills", "orchestrator", "mcp", "claude", "automation"]
+keywords = [
+    "ai",
+    "skills",
+    "orchestrator",
+    "mcp",
+    "claude",
+    "automation",
+    "threejs",
+    "visualization",
+]
 license = { text = "MIT" }
 
 [project.optional-dependencies]
@@ -30,3 +39,16 @@ include = ["vault*"]
 
 [tool.setuptools.package-data]
 vault = ["*.py"]
+
+[project.urls]
+Homepage = "https://github.com/ktharoon/Skill-Vault"
+Repository = "https://github.com/ktharoon/Skill-Vault"
+Issues = "https://github.com/ktharoon/Skill-Vault/issues"
+
+[project.classifiers]
+"Development Status" = ["4 - Beta"]
+"Intended Audience" = ["Developers"]
+"License" = ["OSI Approved :: MIT License"]
+"Programming Language" = ["Python :: 3", "Python :: 3.8", "Python :: 3.9", "Python :: 3.10", "Python :: 3.11", "Python :: 3.12"]
+"Operating System" = ["OS Independent"]
+"Topic" = ["Software Development :: Libraries :: Python Modules", "System :: Systems Administration", "Artificial Intelligence"]
