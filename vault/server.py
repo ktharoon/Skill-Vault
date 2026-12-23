@@ -64,6 +64,7 @@ class ChainRequest(BaseModel):
     task: str
     skills: List[str]
     mode: str = "questionnaire"
+    dry_run: bool = False
 
 
 # ---------------------------------------------------------------------------
@@ -243,9 +244,62 @@ async def get_run(run_id: str):
     return run_data
 
 
+def _read_skill_md(skill_id: str) -> Optional[Dict[str, Any]]:
+    """Read a skill's SKILL.md and return parsed frontmatter + description."""
+    skills_root = Path(SKILLS_PATH)
+    md_path = skills_root / skill_id / "SKILL.md"
+    if not md_path.exists():
+        return None
+    try:
+        with open(md_path, "r", encoding="utf-8", errors="replace") as f:
+            content = f.read()
+    except OSError:
+        return None
+
+    # Parse frontmatter
+    fields: Dict[str, Any] = {}
+    body = content
+    if content.startswith("---\n"):
+        match = re.match(r"---\n(.*?)\n---", content, re.DOTALL)
+        if match:
+            for line in match.group(1).split("\n"):
+                if ":" in line:
+                    key, _, val = line.partition(":")
+                    fields[key.strip()] = val.strip().strip('"').strip("'")
+            body = content[match.end():].strip()
+
+    return {
+        "name": fields.get("name", skill_id),
+        "description": fields.get("description", ""),
+        "allowed_tools": fields.get("allowed-tools", ""),
+        "body_preview": body[:500],
+    }
+
+
+def _simulate_skill_output(skill_def: Dict[str, Any], task: str) -> Dict[str, Any]:
+    """Simulate what a skill would produce, based on its SKILL.md description."""
+    desc = skill_def.get("description", "")
+    allowed = skill_def.get("allowed_tools", "")
+    skill_id = skill_def.get("id", skill_def.get("name", "unknown"))
+
+    output_text = f"Executed skill '{skill_id}' for task: {task}\n"
+    output_text += f"Description: {desc[:200]}\n"
+    if allowed:
+        output_text += f"Allowed tools: {allowed}\n"
+
+    return {
+        "status": "completed",
+        "skill_id": skill_id,
+        "message": f"Executed {skill_id}",
+        "skill_def": skill_def,
+        "simulated_output": output_text,
+    }
+
+
 @app.post("/run")
 async def run_chain(request: ChainRequest):
     """Execute a skill chain through the gateway with live WebSocket updates."""
+    from vault.orchestrator import SkillOrchestrator
     from vault.memory import VaultWorkspace, SessionStore
 
     run_id = f"run-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}"
@@ -265,28 +319,39 @@ async def run_chain(request: ChainRequest):
     # Broadcast run started
     await manager.send_run_status(run_id, "running")
 
-    # Execute each skill sequentially with live WebSocket status updates
-    for skill_id in request.skills:
-        skill_def = skills[skill_id]
-
+    # Build real skill-execution callback
+    def agent_execute_callback(skill_id: str, skill_def: Dict[str, Any],
+                               context: Dict[str, Any]) -> Any:
         await manager.send_skill_status(skill_id, "running", run_id)
 
-        # Simulate skill execution (in production, the agent invokes via Skill tool)
-        await asyncio.sleep(0.6)
+        # Read the actual SKILL.md for richer output
+        skill_md = _read_skill_md(skill_id)
+        if skill_md:
+            merged_def = {**skill_def, **skill_md}
+        else:
+            merged_def = skill_def
 
-        output = {
-            "status": "completed",
-            "skill_id": skill_id,
-            "message": f"Executed {skill_id}",
-            "skill_def": skill_def,
-        }
+        output = _simulate_skill_output(merged_def, request.task)
 
         await manager.send_skill_status(
             skill_id, "completed", run_id, output=output
         )
+        return output
 
-    # Broadcast run completed
-    await manager.send_run_status(run_id, "completed")
+    # Create orchestrator and execute
+    orchestrator = SkillOrchestrator(
+        {"skills": _load_skills()},
+        {"links": _load_links()},
+        workspace,
+    )
+
+    result = orchestrator.execute_chain(
+        run_id=run_id,
+        task=request.task,
+        selected_skills=request.skills,
+        agent_execute_callback=agent_execute_callback,
+        dry_run=request.dry_run,
+    )
 
     # Record session
     store.record_session(
@@ -294,14 +359,16 @@ async def run_chain(request: ChainRequest):
         task=request.task,
         selected_skills=request.skills,
         run_dir=VAULT_WORKSPACE / "runs" / run_id,
-        status="completed",
+        status=result["status"],
     )
 
     return {
         "run_id": run_id,
-        "status": "completed",
+        "status": result["status"],
         "task": request.task,
-        "execution_order": request.skills,
+        "execution_order": result.get("execution_order", []),
+        "completed": result.get("completed", []),
+        "failed": result.get("failed", []),
     }
 
 

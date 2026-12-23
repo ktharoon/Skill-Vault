@@ -435,13 +435,17 @@ class SkillOrchestrator:
 
     def execute_chain(self, run_id: str, task: str,
                       selected_skills: list,
-                      agent_execute_callback=None) -> dict:
+                      agent_execute_callback=None,
+                      dry_run: bool = False) -> dict:
         """
         Execute a skill chain in dependency order.
 
         If agent_execute_callback is provided, it is called for each skill
         with (skill_id, skill_def, context) and should return the skill output.
         This is where the agent (Claude) invokes the skill via the Skill tool.
+
+        If dry_run is True, skills are marked as completed without invoking
+        the callback — useful for testing and validation.
 
         Returns the final run result.
         """
@@ -495,9 +499,17 @@ class SkillOrchestrator:
                 event_log_position if event_log_position > 0 else ""
             ) if event_log_position > 0 else []
 
-            # Execute via agent callback
+            # Execute via agent callback or dry-run simulation
             try:
-                if agent_execute_callback:
+                if dry_run:
+                    output = {
+                        "status": "completed",
+                        "skill_id": skill_id,
+                        "message": f"Dry-run: simulated execution of {skill_id}",
+                        "skill_def": skill_def,
+                        "dry_run": True,
+                    }
+                elif agent_execute_callback:
                     output = agent_execute_callback(skill_id, skill_def, context)
                 else:
                     # No callback - record as pending manual execution
