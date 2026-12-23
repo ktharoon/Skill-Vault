@@ -1,0 +1,20 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0 0 / 100%;
+    --foreground: 255 255 255 / 100%;
+  }
+  body {
+    background-color: rgb(0 0 0);
+    color: rgb(255 255 255);
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+}
