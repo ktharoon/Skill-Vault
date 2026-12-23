@@ -1,0 +1,79 @@
+# Skill Vault v0.1.0 — Release Asset Checklist
+
+## Release Assets
+
+| Asset | Description |
+|-------|-------------|
+| `skills-index.json` | Sample skill catalog index (271 skills, 18 categories) |
+| `skills-links.json` | Sample bidirectional connection graph (2,488 links) |
+| `install.ps1` | Windows one-liner PowerShell installer |
+| `pyproject.toml` | Python package metadata (PyPI-ready) |
+| `setup.py` | Legacy setup.py for broader compatibility |
+| `requirements.txt` | Python dependencies |
+| `visualizer/index.html` | Three.js 3D network dashboard |
+| `examples/sample-clean-skill.skillpack` | Sample `.skillpack` ZIP (clean skill) |
+
+## Core Source Files
+
+| File | Purpose |
+|------|---------|
+| `vault/__init__.py` | Package init, version 0.1.0 |
+| `vault/cli.py` | CLI entry point (quickstart, setup, serve, mcp, status, pack-export, pack-import) |
+| `vault/indexer.py` | Phase 1 — Skill indexer & onboarding |
+| `vault/linker.py` | Phase 2 — Bidirectional connection graph |
+| `vault/selector.py` | Phase 3 — Agent integration & selection |
+| `vault/orchestrator.py` | Phase 4 — Orchestration & execution |
+| `vault/memory.py` | Phase 5 — Session context & memory |
+| `vault/learning.py` | Phase 6 — Heuristic learning & anti-fixation |
+| `vault/server.py` | FastAPI gateway (REST + WebSocket) |
+| `vault/mcp_server.py` | Phase 8.5 — MCP server for Claude Desktop |
+| `vault/skill_pack.py` | Phase 8.6 — Skill pack export/import |
+
+## Documentation
+
+| File | Purpose |
+|------|---------|
+| `README.md` | Full project README with badges, install, CLI commands, MCP setup |
+| `ARCHITECTURE.md` | System design & data flow |
+| `INSTALL.md` | Installation options (pip, PowerShell, manual) |
+| `INTEGRATE.md` | AI agent integration (Claude Desktop, REST API, webhooks) |
+| `RELEASE_NOTES.md` | v0.1.0 release notes with full feature list |
+
+## Tests
+
+| File | Purpose |
+|------|---------|
+| `tests/test_indexer.py` | Indexer tests (frontmatter, categorization, structure) |
+| `tests/test_selector.py` | Selector tests (scoring, dependency resolution, chain selection) |
+| `tests/test_linker.py` | Linker tests (mention detection, relationship types, bidirectional links) |
+
+## How to Release
+
+```bash
+# 1. Tag the release
+git tag -a v0.1.0 -m "Release v0.1.0"
+
+# 2. Push the tag
+git push origin v0.1.0
+
+# 3. Create the release on GitHub:
+#    https://github.com/ktharoon/Skill-Vault/releases/new
+#    - Tag: v0.1.0
+#    - Title: "Skill Vault v0.1.0"
+#    - Description: Paste RELEASE_NOTES.md content
+#    - Attach: install.ps1, sample-clean-skill.skillpack (optional binaries)
+```
+
+## Install After Release
+
+```bash
+# From PyPI (once published)
+pip install skill-vault
+
+# From source
+git clone https://github.com/ktharoon/Skill-Vault.git
+cd Skill-Vault
+pip install -r requirements.txt
+python -m vault.cli quickstart --skills-path "C:\Users\Tharoon\Downloads\skills"
+python -m vault.cli serve
+```
