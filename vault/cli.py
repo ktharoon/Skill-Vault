@@ -17,13 +17,17 @@ def main():
         print("  skill-vault serve [--port PORT]")
         print("  skill-vault mcp")
         print("  skill-vault status")
+        print("  skill-vault pack-export <skill_id> <output_path>")
+        print("  skill-vault pack-import <skill_pack_path>")
         print("")
         print("Commands:")
-        print("  quickstart  Full setup + start gateway (recommended)")
-        print("  setup       Scan skills folder and generate index")
-        print("  serve       Start the FastAPI gateway")
-        print("  mcp         Run as MCP server for Claude Desktop")
-        print("  status      Check gateway status")
+        print("  quickstart    Full setup + start gateway (recommended)")
+        print("  setup         Scan skills folder and generate index")
+        print("  serve         Start the FastAPI gateway")
+        print("  mcp           Run as MCP server for Claude Desktop")
+        print("  status        Check gateway status")
+        print("  pack-export   Export a skill to a .skillpack file")
+        print("  pack-import   Import a .skillpack file into skills folder")
         sys.exit(1)
 
     command = sys.argv[1].lower()
@@ -38,6 +42,10 @@ def main():
         cmd_mcp(sys.argv[2:])
     elif command == "status":
         cmd_status(sys.argv[2:])
+    elif command == "pack-export":
+        cmd_pack_export(sys.argv[2:])
+    elif command == "pack-import":
+        cmd_pack_import(sys.argv[2:])
     else:
         print(f"Unknown command: {command}")
         sys.exit(1)
@@ -102,11 +110,9 @@ def cmd_serve(argv):
 
 
 def cmd_mcp(argv):
-    """Run as MCP server for Claude Desktop."""
-    print("MCP server mode starting...")
-    # MCP server implementation would go here
-    # For now, redirect to serve
-    cmd_serve(argv)
+    """Run as MCP server for Claude Desktop (stdio transport)."""
+    from vault.mcp_server import run
+    run()
 
 
 def cmd_status(argv):
@@ -123,6 +129,53 @@ def cmd_status(argv):
     except Exception as e:
         print(f"Gateway not running or unreachable: {e}")
         print("Start it with: skill-vault serve")
+
+
+def cmd_pack_export(argv):
+    """Export a skill to a .skillpack file."""
+    from vault.skill_pack import export_skill_pack
+
+    args = _parse_args(argv)
+    skills_path = args.get("skills-path", "C:\\Users\\Tharoon\\Downloads\\skills")
+
+    # Positional args: <skill_id> [output_path]
+    positional = [a for a in argv if not a.startswith("--")]
+    if len(positional) < 1:
+        print("Usage: skill-vault pack-export <skill_id> [output_path]")
+        sys.exit(1)
+
+    skill_id = positional[0]
+    output_path = positional[1] if len(positional) > 1 else None
+
+    try:
+        out = export_skill_pack(skill_id, skills_path, output_path)
+        print(f"Exported skill '{skill_id}' to: {out}")
+    except Exception as e:
+        print(f"Export failed: {e}")
+        sys.exit(1)
+
+
+def cmd_pack_import(argv):
+    """Import a .skillpack file into the skills folder."""
+    from vault.skill_pack import import_skill_pack
+
+    args = _parse_args(argv)
+
+    # Positional args: <skill_pack_path> [skills_path]
+    positional = [a for a in argv if not a.startswith("--")]
+    if len(positional) < 1:
+        print("Usage: skill-vault pack-import <skill_pack_path> [skills_path]")
+        sys.exit(1)
+
+    skill_pack_path = positional[0]
+    skills_path = positional[1] if len(positional) > 1 else "C:\\Users\\Tharoon\\Downloads\\skills"
+
+    try:
+        skill_id = import_skill_pack(skill_pack_path, skills_path)
+        print(f"Imported skill '{skill_id}' into: {skills_path}")
+    except Exception as e:
+        print(f"Import failed: {e}")
+        sys.exit(1)
 
 
 if __name__ == "__main__":
