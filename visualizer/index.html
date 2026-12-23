@@ -6,7 +6,7 @@
   <title>Skill Vault — Live 3D Network Dashboard</title>
   <style>
     * { box-sizing: border-box; }
-    body { margin: 0; overflow: hidden; background: #0a0a0a; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; overflow: hidden; background: #050508; font-family: system-ui, -apple-system, sans-serif; }
     #canvas-container { width: 100vw; height: 100vh; position: relative; }
 
     /* Overlay UI */
@@ -96,7 +96,7 @@
       width: 340px;
       max-height: 45vh;
       pointer-events: auto;
-      background: rgba(10, 10, 10, 0.9);
+      background: rgba(10, 10, 16, 0.9);
       backdrop-filter: blur(16px);
       border: 1px solid #333;
       border-radius: 16px;
@@ -153,7 +153,7 @@
       top: 100px; right: 20px;
       width: 260px;
       pointer-events: auto;
-      background: rgba(10, 10, 10, 0.85);
+      background: rgba(10, 10, 16, 0.85);
       backdrop-filter: blur(12px);
       border: 1px solid #333;
       border-radius: 12px;
@@ -320,7 +320,7 @@
     const runBanner = document.getElementById('run-banner');
     const runBannerText = document.getElementById('run-banner-text');
     const runBannerName = document.getElementById('run-banner-name');
-    const controls = document.getElementById('controls');
+    const controlsEl = document.getElementById('controls');
     const runTaskInput = document.getElementById('run-task');
     const runSkillsInput = document.getElementById('run-skills');
     const runBtn = document.getElementById('run-btn');
@@ -329,17 +329,8 @@
     const API_BASE = window.location.origin;
     const WS_URL = (window.location.protocol === 'https:' ? 'wss:' : 'ws:') + window.location.host + '/ws';
 
-    // Three.js scene
-    let scene, camera, renderer, controls3d;
-    let nodes = new Map();
-    let nodeMeshes = [];
-    let edges = [];
-    let skillsData = [];
-    let linksData = [];
-    let currentRunId = null;
-
-    // Category colors
-    const categoryColors = {
+    // Theme colors
+    const CATEGORY_COLORS = {
       '3D & Materials': 0x00d4ff,
       '3D & WebGL': 0x00d4ff,
       Animation: 0xa855f7,
@@ -361,13 +352,30 @@
       General: 0x6b7280,
     };
 
-    const statusColors = {
+    const STATUS_COLORS = {
       idle: 0x666666,
       queued: 0x3b82f6,
       running: 0x10b981,
       completed: 0x059669,
       failed: 0xef4444,
     };
+
+    // State
+    let scene, camera, renderer, controls3d;
+    let raycaster, mouse;
+    let nodes = new Map();
+    let nodeMeshes = [];
+    let edgeLines = [];
+    let beamMeshes = [];
+    let ringMeshes = [];
+    let starParticles;
+    let skillsData = [];
+    let linksData = [];
+    let currentRunId = null;
+    let time = 0;
+    let hoverMesh = null;
+    let hoverSkillId = null;
+    let targetEmissive = {};
 
     // Initialize
     async function init() {
@@ -376,16 +384,15 @@
       connectWebSocket();
       setupEventListeners();
       animate();
-      loading.style.display = 'none';
     }
 
     function setupThree() {
       scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x0a0a0a);
-      scene.fog = new THREE.FogExp2(0x0a0a0a, 0.015);
+      scene.background = new THREE.Color(0x050508);
+      scene.fog = new THREE.FogExp2(0x050508, 0.012);
 
       camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 1500);
-      camera.position.set(0, 80, 180);
+      camera.position.set(0, 70, 170);
 
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
       renderer.setSize(window.innerWidth, window.innerHeight);
@@ -395,19 +402,60 @@
       controls3d = new OrbitControls(camera, renderer.domElement);
       controls3d.enableDamping = true;
       controls3d.dampingFactor = 0.04;
-      controls3d.minDistance = 40;
+      controls3d.minDistance = 30;
       controls3d.maxDistance = 600;
 
-      const ambientLight = new THREE.AmbientLight(0x404040, 0.5);
+      raycaster = new THREE.Raycaster();
+      mouse = new THREE.Vector2();
+
+      // Lights
+      const ambientLight = new THREE.AmbientLight(0x404040, 0.4);
       scene.add(ambientLight);
 
-      const keyLight = new THREE.PointLight(0x00d4ff, 1, 600);
+      const keyLight = new THREE.PointLight(0x00d4ff, 1, 800);
       keyLight.position.set(60, 60, 60);
       scene.add(keyLight);
 
-      const fillLight = new THREE.PointLight(0xa855f7, 0.4, 600);
+      const fillLight = new THREE.PointLight(0xa855f7, 0.3, 800);
       fillLight.position.set(-60, -40, 40);
       scene.add(fillLight);
+
+      // Starfield background
+      createStarfield();
+
+      // Hover ring group (added to scene, positioned per node)
+    }
+
+    function createStarfield() {
+      const geometry = new THREE.BufferGeometry();
+      const positions = [];
+      const colors = [];
+      const starCount = 400;
+
+      for (let i = 0; i < starCount; i++) {
+        positions.push((Math.random() - 0.5) * 600);
+        positions.push((Math.random() - 0.5) * 600);
+        positions.push((Math.random() - 0.5) * 600);
+
+        // Twinkling colors: dim white to cyan
+        const c = new THREE.Color(0xffffff);
+        c.lerp(new THREE.Color(0x00d4ff), Math.random());
+        colors.push(c.r, c.g, c.b);
+      }
+
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+
+      const material = new THREE.PointsMaterial({
+        size: 0.6,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.6,
+        depthWrite: false,
+      });
+
+      starParticles = new THREE.Points(geometry, material);
+      scene.add(starParticles);
     }
 
     async function loadData() {
@@ -436,23 +484,27 @@
     function buildVisualization() {
       // Clear existing
       nodeMeshes.forEach(m => scene.remove(m));
-      edges.forEach(e => scene.remove(e));
+      edgeLines.forEach(e => scene.remove(e));
+      beamMeshes.forEach(b => scene.remove(b));
+      ringMeshes.forEach(r => scene.remove(r));
       nodes.clear();
-      edges = [];
       nodeMeshes = [];
+      edgeLines = [];
+      beamMeshes = [];
+      ringMeshes = [];
 
-      // Category clusters
+      // Category clusters — force-directed-ish placement
       const categories = [...new Set(skillsData.map(s => s.category))];
       const clusterAngle = (2 * Math.PI) / Math.max(categories.length, 1);
-      const clusterRadius = 100;
+      const clusterRadius = 110;
       const categoryPositions = {};
 
       categories.forEach((cat, i) => {
         const angle = i * clusterAngle;
         categoryPositions[cat] = new THREE.Vector3(
           Math.cos(angle) * clusterRadius,
-          Math.sin(angle) * clusterRadius * 0.5,
-          0
+          Math.sin(angle) * clusterRadius * 0.55,
+          Math.sin(angle * 0.7) * 20
         );
       });
 
@@ -460,19 +512,19 @@
       skillsData.forEach(skill => {
         const catPos = categoryPositions[skill.category] || new THREE.Vector3(0, 0, 0);
         const jitter = new THREE.Vector3(
-          (Math.random() - 0.5) * 25,
-          (Math.random() - 0.5) * 25,
-          (Math.random() - 0.5) * 15
+          (Math.random() - 0.5) * 22,
+          (Math.random() - 0.5) * 22,
+          (Math.random() - 0.5) * 12
         );
         const pos = catPos.clone().add(jitter);
 
-        const color = categoryColors[skill.category] || 0x6b7280;
-        const geometry = new THREE.SphereGeometry(2.2, 14, 14);
+        const color = CATEGORY_COLORS[skill.category] || 0x6b7280;
+        const geometry = new THREE.SphereGeometry(2.4, 16, 16);
         const material = new THREE.MeshStandardMaterial({
           color: color,
           emissive: color,
-          emissiveIntensity: 0.15,
-          roughness: 0.4,
+          emissiveIntensity: 0.12,
+          roughness: 0.35,
         });
         const mesh = new THREE.Mesh(geometry, material);
         mesh.position.copy(pos);
@@ -481,14 +533,30 @@
           skillName: skill.name,
           category: skill.category,
           status: 'idle',
+          baseColor: color,
         };
         scene.add(mesh);
         nodeMeshes.push(mesh);
         nodes.set(skill.id, mesh);
+        targetEmissive[skill.id] = 0.12;
+
+        // Progress ring (initially hidden)
+        const ringGeo = new THREE.RingGeometry(2.8, 3.2, 32);
+        const ringMat = new THREE.MeshBasicMaterial({
+          color: 0x10b981,
+          transparent: true,
+          opacity: 0,
+          side: THREE.DoubleSide,
+        });
+        const ring = new THREE.Mesh(ringGeo, ringMat);
+        ring.position.copy(pos);
+        ring.rotation.x = Math.PI / 2;
+        scene.add(ring);
+        ringMeshes.push(ring);
       });
 
       // Create edges
-      const edgeMaterial = new THREE.LineBasicMaterial({ color: 0x333333, transparent: true, opacity: 0.25 });
+      const edgeMaterial = new THREE.LineBasicMaterial({ color: 0x222222, transparent: true, opacity: 0.18 });
       linksData.forEach(link => {
         const fromNode = nodes.get(link.source);
         const toNode = nodes.get(link.target);
@@ -500,8 +568,8 @@
         ]);
         const line = new THREE.Line(geometry, edgeMaterial);
         scene.add(line);
-        edges.push(line);
-      }
+        edgeLines.push({ line, source: link.source, target: link.target });
+      });
     }
 
     // WebSocket
@@ -514,7 +582,7 @@
       ws.onopen = () => {
         setStatus('online');
         loading.style.display = 'none';
-        controls.style.display = 'block';
+        controlsEl.style.display = 'block';
       };
 
       ws.onclose = () => {
@@ -539,14 +607,13 @@
     function handleWsMessage(msg) {
       switch (msg.type) {
         case 'graph':
-          // Initial graph data already loaded via REST
           break;
         case 'skill_status':
           updateNodeStatus(msg.skill_id, msg.status, msg.run_id, msg.output);
           if (msg.run_id) {
             showRunBanner(msg.run_id, msg.status);
             statRun.textContent = msg.run_id.split('-')[1] || msg.run_id;
-            currentRunId = msg.run_id;
+            currentRunId = msg.runId;
           }
           break;
         case 'run_status':
@@ -571,25 +638,28 @@
 
       mesh.userData.status = status;
 
-      // Update color based on status
-      const baseColor = categoryColors[mesh.userData.category] || 0x6b7280;
-      const statusColor = statusColors[status] || 0x666666;
+      const baseColor = mesh.userData.baseColor || CATEGORY_COLORS[mesh.userData.category] || 0x6b7280;
+      const statusColor = STATUS_COLORS[status] || 0x666666;
 
-      // Blend base color with status color
+      // Smooth transition target
       mesh.material.color.setHex(baseColor);
       mesh.material.emissive.setHex(statusColor);
-      mesh.material.emissiveIntensity = status === 'running' ? 0.8 : 0.3;
+      mesh.material.emissiveIntensity = status === 'running' ? 0.9 : 0.15;
 
-      // Pulse scale for running
       if (status === 'running') {
-        mesh.scale.setScalar(1.4);
+        mesh.scale.setScalar(1.5);
+        targetEmissive[skillId] = 0.9;
       } else if (status === 'completed') {
-        mesh.scale.setScalar(1.2);
+        mesh.scale.setScalar(1.15);
+        targetEmissive[skillId] = 0.5;
+      } else if (status === 'failed') {
+        mesh.scale.setScalar(1.1);
+        targetEmissive[skillId] = 0.3;
       } else {
         mesh.scale.setScalar(1.0);
+        targetEmissive[skillId] = 0.12;
       }
 
-      // If this node is currently selected, update details panel
       if (detailName.textContent === mesh.userData.skillName) {
         updateStatusDisplay(status);
       }
@@ -618,21 +688,21 @@
         nodeMeshes.forEach(mesh => {
           const name = mesh.userData.skillName.toLowerCase();
           const match = term === '' || name.includes(term);
-          mesh.material.emissiveIntensity = match ? (mesh.userData.status === 'running' ? 0.8 : 0.4) : 0.1;
-          mesh.scale.setScalar(match ? (mesh.userData.status === 'running' ? 1.4 : 1.1) : 1.0);
+          const baseIntensity = match ? 0.4 : 0.1;
+          mesh.material.emissiveIntensity = baseIntensity;
+          mesh.scale.setScalar(match ? 1.1 : 1.0);
         });
       });
 
-      // Click node
+      // Hover handling
+      window.addEventListener('mousemove', (e) => {
+        mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+        mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      });
+
       window.addEventListener('click', (e) => {
-        // Don't trigger if clicking UI
         if (e.target.closest('#controls') || e.target.closest('#search') || e.target.closest('#node-details')) return;
 
-        const raycaster = new THREE.Raycaster();
-        const mouse = new THREE.Vector2(
-          (e.clientX / window.innerWidth) * 2 - 1,
-          -(e.clientY / window.innerHeight) * 2 + 1
-        );
         raycaster.setFromCamera(mouse, camera);
         const intersects = raycaster.intersectObjects(nodeMeshes);
 
@@ -640,6 +710,12 @@
           const mesh = intersects[0].object;
           const skill = skillsData.find(s => s.id === mesh.userData.skillId);
           if (skill) showNodeDetails(skill, mesh);
+          hoverMesh = mesh;
+          hoverSkillId = mesh.userData.skillId;
+        } else {
+          hoverMesh = null;
+          hoverSkillId = null;
+          nodeDetails.style.display = 'none';
         }
       });
 
@@ -678,7 +754,6 @@
         }
       });
 
-      // Window resize
       window.addEventListener('resize', () => {
         camera.aspect = window.innerWidth / window.innerHeight;
         camera.updateProjectionMatrix();
@@ -703,25 +778,82 @@
     }
 
     // Animation loop
-    let time = 0;
     function animate() {
       requestAnimationFrame(animate);
-      time += 0.01;
+      time += 0.015;
 
-      scene.rotation.y += 0.0015;
+      scene.rotation.y += 0.001;
 
-      // Pulse running nodes
+      // Starfield subtle rotation
+      if (starParticles) {
+        starParticles.rotation.y += 0.0005;
+      }
+
+      // Node pulsing & hover effects
       nodeMeshes.forEach(mesh => {
-        if (mesh.userData.status === 'running') {
-          const pulse = 1 + Math.sin(time * 4) * 0.1;
-          mesh.scale.setScalar(1.4 * pulse);
+        const skillId = mesh.userData.skillId;
+        const status = mesh.userData.status;
+
+        // Smooth emissive transition
+        const currentEmissive = mesh.material.emissiveIntensity;
+        const target = targetEmissive[skillId] !== undefined ? targetEmissive[skillId] : 0.12;
+        mesh.material.emissiveIntensity += (target - currentEmissive) * 0.08;
+
+        // Running pulse
+        if (status === 'running') {
+          const pulse = 1 + Math.sin(time * 6) * 0.12;
+          mesh.scale.setScalar(1.5 * pulse);
+          mesh.material.emissiveIntensity = 0.9 + Math.sin(time * 8) * 0.1;
+        } else if (status === 'completed') {
+          mesh.scale.setScalar(1.15 + Math.sin(time * 2) * 0.03);
+        } else if (status === 'failed') {
+          const pulse = 1 + Math.sin(time * 5) * 0.08;
+          mesh.scale.setScalar(1.1 * pulse);
+        } else {
+          mesh.scale.setScalar(1.0 + Math.sin(time * 1.5) * 0.02);
+        }
+
+        // Hover highlight
+        const isHovered = mesh === hoverMesh;
+        if (isHovered) {
+          mesh.material.emissiveIntensity = Math.min(mesh.material.emissiveIntensity + 0.05, 1.0);
+          mesh.material.color.setHex(0xffffff);
+        }
+      });
+
+      // Animate beams
+      for (let i = beamMeshes.length - 1; i >= 0; i--) {
+        const beam = beamMeshes[i];
+        beam.life -= 0.02;
+        if (beam.life <= 0) {
+          scene.remove(beam.mesh);
+          beamMeshes.splice(i, 1);
+        } else {
+          beam.mesh.material.opacity = beam.life * 0.8;
+          beam.mesh.position.copy(beam.startPos);
+          beam.mesh.lookAt(beam.endPos);
+          beam.mesh.scale.set(beam.life, beam.life, beam.life);
+        }
+      }
+
+      // Animate rings
+      ringMeshes.forEach((ring, idx) => {
+        const mesh = nodeMeshes[idx];
+        if (!ring || !mesh) return;
+
+        const status = mesh.userData.status;
+        if (status === 'running') {
+          ring.material.opacity = 0.6 + Math.sin(time * 10) * 0.2;
+          ring.rotation.z += 0.04;
+          ring.position.copy(mesh.position);
+          ring.visible = true;
+        } else {
+          ring.visible = false;
         }
       });
 
       controls3d.update();
       renderer.render(scene, camera);
-
-      // Label billboarding removed for simplicity — nodes are identified by click
     }
 
     init();
