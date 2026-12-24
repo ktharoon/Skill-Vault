@@ -322,7 +322,12 @@ async def run_chain(request: ChainRequest):
     # Build real skill-execution callback
     def agent_execute_callback(skill_id: str, skill_def: Dict[str, Any],
                                context: Dict[str, Any]) -> Any:
-        await manager.send_skill_status(skill_id, "running", run_id)
+        loop = asyncio.get_running_loop()
+
+        # Broadcast running status (fire-and-forget via event loop)
+        loop.create_task(manager.send_skill_status(
+            skill_id, "running", run_id
+        ))
 
         # Read the actual SKILL.md for richer output
         skill_md = _read_skill_md(skill_id)
@@ -333,9 +338,10 @@ async def run_chain(request: ChainRequest):
 
         output = _simulate_skill_output(merged_def, request.task)
 
-        await manager.send_skill_status(
+        # Broadcast completed status (fire-and-forget via event loop)
+        loop.create_task(manager.send_skill_status(
             skill_id, "completed", run_id, output=output
-        )
+        ))
         return output
 
     # Create orchestrator and execute
