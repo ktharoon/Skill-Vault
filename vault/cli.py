@@ -87,7 +87,7 @@ def prompt_skills_path() -> str:
             continue
         p = Path(path)
         if p.is_dir():
-            return str(p)
+            return str(path)
         # Create it if it doesn't exist
         try:
             p.mkdir(parents=True, exist_ok=True)
@@ -249,6 +249,51 @@ def cmd_pack_import(argv):
         print(f"Imported skill '{skill_id}' into: {skills_path}")
     except Exception as e:
         print(f"Import failed: {e}")
+        sys.exit(1)
+
+
+def main():
+    """Main CLI entry point."""
+    if len(sys.argv) < 2:
+        print("Skill Vault - Local AI Skill Orchestrator")
+        print("")
+        print("Usage:")
+        print("  skill-vault quickstart [--skills-path PATH]")
+        print("  skill-vault setup --skills-path PATH")
+        print("  skill-vault serve [--port PORT]")
+        print("  skill-vault mcp")
+        print("  skill-vault status")
+        print("  skill-vault pack-export <skill_id> <output_path>")
+        print("  skill-vault pack-import <skill_pack_path>")
+        print("")
+        print("Commands:")
+        print("  quickstart    Full setup + start gateway (recommended)")
+        print("  setup         Scan skills folder and generate index")
+        print("  serve         Start the FastAPI gateway")
+        print("  mcp           Run as MCP server for Claude Desktop")
+        print("  status        Check gateway status")
+        print("  pack-export   Export a skill to a .skillpack file")
+        print("  pack-import   Import a .skillpack file into skills folder")
+        sys.exit(1)
+
+    command = sys.argv[1].lower()
+
+    if command == "quickstart":
+        cmd_quickstart(sys.argv[2:])
+    elif command == "setup":
+        cmd_setup(sys.argv[2:])
+    elif command == "serve":
+        cmd_serve(sys.argv[2:])
+    elif command == "mcp":
+        cmd_mcp(sys.argv[2:])
+    elif command == "status":
+        cmd_status(sys.argv[2:])
+    elif command == "pack-export":
+        cmd_pack_export(sys.argv[2:])
+    elif command == "pack-import":
+        cmd_pack_import(sys.argv[2:])
+    else:
+        print(f"Unknown command: {command}")
         sys.exit(1)
 
 
