@@ -33,8 +33,34 @@ app.add_middleware(
 # Paths
 # ---------------------------------------------------------------------------
 
-SKILLS_PATH = Path(os.environ.get("SKILLS_PATH", r"C:\Users\Tharoon\Downloads\skills"))
-VAULT_WORKSPACE = Path(os.environ.get("VAULT_WORKSPACE", r"C:\Users\Tharoon\vault-workspace"))
+CONFIG_FILE = Path.home() / ".skill-vault" / "config.json"
+
+
+def _load_config() -> dict:
+    """Load vault config from ~/.skill-vault/config.json."""
+    try:
+        if CONFIG_FILE.is_file():
+            with open(CONFIG_FILE, "r", encoding="utf-8") as f:
+                return json.load(f)
+    except Exception:
+        pass
+    return {}
+
+
+def _resolve_path(key: str, default: Path) -> Path:
+    """Resolve a path from env var > config file > default."""
+    env_val = os.environ.get(key.upper())
+    if env_val:
+        return Path(env_val)
+    config = _load_config()
+    saved = config.get(key.lower())
+    if saved:
+        return Path(saved)
+    return default
+
+
+SKILLS_PATH = _resolve_path("skills", Path.home() / "Downloads" / "skills")
+VAULT_WORKSPACE = _resolve_path("workspace", Path.home() / ".skill-vault")
 INDEX_PATH = SKILLS_PATH.parent / "skills-index.json"
 LINKS_PATH = SKILLS_PATH.parent / "skills-links.json"
 VISUALIZER_PATH = Path(__file__).parent.parent / "visualizer" / "index.html"
