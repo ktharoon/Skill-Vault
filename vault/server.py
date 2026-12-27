@@ -422,7 +422,7 @@ async def websocket_endpoint(websocket: WebSocket):
     await manager.connect(websocket)
     try:
         # Send initial graph data on connect
-        graph = get_graph()
+        graph = await get_graph()
         await websocket.send_json({
             "type": "graph",
             "data": graph,
