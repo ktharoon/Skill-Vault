@@ -325,83 +325,91 @@ def _simulate_skill_output(skill_def: Dict[str, Any], task: str) -> Dict[str, An
 @app.post("/run")
 async def run_chain(request: ChainRequest):
     """Execute a skill chain through the gateway with live WebSocket updates."""
-    from vault.orchestrator import SkillOrchestrator
-    from vault.memory import VaultWorkspace, SessionStore
+    try:
+        from vault.orchestrator import SkillOrchestrator
+        from vault.memory import VaultWorkspace, SessionStore
 
-    run_id = f"run-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}"
+        run_id = f"run-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}"
 
-    workspace = VaultWorkspace(str(VAULT_WORKSPACE))
-    store = SessionStore(str(VAULT_WORKSPACE))
+        workspace = VaultWorkspace(str(VAULT_WORKSPACE))
+        store = SessionStore(str(VAULT_WORKSPACE))
 
-    # Validate skills exist
-    skills = {s["id"]: s for s in _load_skills()}
-    invalid = [sid for sid in request.skills if sid not in skills]
-    if invalid:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Unknown skill IDs: {', '.join(invalid)}",
+        # Validate skills exist
+        skills = {s["id"]: s for s in _load_skills()}
+        invalid = [sid for sid in request.skills if sid not in skills]
+        if invalid:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Unknown skill IDs: {', '.join(invalid)}",
+            )
+
+        # Broadcast run started
+        await manager.send_run_status(run_id, "running")
+
+        # Build real skill-execution callback
+        def agent_execute_callback(skill_id: str, skill_def: Dict[str, Any],
+                                   context: Dict[str, Any]) -> Any:
+            loop = asyncio.get_running_loop()
+
+            # Broadcast running status (fire-and-forget via event loop)
+            loop.create_task(manager.send_skill_status(
+                skill_id, "running", run_id
+            ))
+
+            # Read the actual SKILL.md for richer output
+            skill_md = _read_skill_md(skill_id)
+            if skill_md:
+                merged_def = {**skill_def, **skill_md}
+            else:
+                merged_def = skill_def
+
+            output = _simulate_skill_output(merged_def, request.task)
+
+            # Broadcast completed status (fire-and-forget via event loop)
+            loop.create_task(manager.send_skill_status(
+                skill_id, "completed", run_id, output=output
+            ))
+            return output
+
+        # Create orchestrator and execute
+        orchestrator = SkillOrchestrator(
+            {"skills": _load_skills()},
+            {"links": _load_links()},
+            workspace,
         )
 
-    # Broadcast run started
-    await manager.send_run_status(run_id, "running")
+        result = orchestrator.execute_chain(
+            run_id=run_id,
+            task=request.task,
+            selected_skills=request.skills,
+            agent_execute_callback=agent_execute_callback,
+            dry_run=request.dry_run,
+        )
 
-    # Build real skill-execution callback
-    def agent_execute_callback(skill_id: str, skill_def: Dict[str, Any],
-                               context: Dict[str, Any]) -> Any:
-        loop = asyncio.get_running_loop()
+        # Record session
+        store.record_session(
+            run_id=run_id,
+            task=request.task,
+            selected_skills=request.skills,
+            run_dir=VAULT_WORKSPACE / "runs" / run_id,
+            status=result["status"],
+        )
 
-        # Broadcast running status (fire-and-forget via event loop)
-        loop.create_task(manager.send_skill_status(
-            skill_id, "running", run_id
-        ))
+        return {
+            "run_id": run_id,
+            "status": result["status"],
+            "task": request.task,
+            "execution_order": result.get("execution_order", []),
+            "completed": result.get("completed", []),
+            "failed": result.get("failed", []),
+        }
 
-        # Read the actual SKILL.md for richer output
-        skill_md = _read_skill_md(skill_id)
-        if skill_md:
-            merged_def = {**skill_def, **skill_md}
-        else:
-            merged_def = skill_def
-
-        output = _simulate_skill_output(merged_def, request.task)
-
-        # Broadcast completed status (fire-and-forget via event loop)
-        loop.create_task(manager.send_skill_status(
-            skill_id, "completed", run_id, output=output
-        ))
-        return output
-
-    # Create orchestrator and execute
-    orchestrator = SkillOrchestrator(
-        {"skills": _load_skills()},
-        {"links": _load_links()},
-        workspace,
-    )
-
-    result = orchestrator.execute_chain(
-        run_id=run_id,
-        task=request.task,
-        selected_skills=request.skills,
-        agent_execute_callback=agent_execute_callback,
-        dry_run=request.dry_run,
-    )
-
-    # Record session
-    store.record_session(
-        run_id=run_id,
-        task=request.task,
-        selected_skills=request.skills,
-        run_dir=VAULT_WORKSPACE / "runs" / run_id,
-        status=result["status"],
-    )
-
-    return {
-        "run_id": run_id,
-        "status": result["status"],
-        "task": request.task,
-        "execution_order": result.get("execution_order", []),
-        "completed": result.get("completed", []),
-        "failed": result.get("failed", []),
-    }
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 # ---------------------------------------------------------------------------
