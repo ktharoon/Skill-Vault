@@ -326,8 +326,8 @@ def _simulate_skill_output(skill_def: Dict[str, Any], task: str) -> Dict[str, An
 async def run_chain(request: ChainRequest):
     """Execute a skill chain through the gateway with live WebSocket updates."""
     try:
-        from vault.orchestrator import SkillOrchestrator
-        from vault.memory import VaultWorkspace, SessionStore
+        from vault.orchestrator import SkillOrchestrator, VaultWorkspace
+        from vault.memory import SessionStore
 
         run_id = f"run-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}"
 
