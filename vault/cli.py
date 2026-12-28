@@ -140,12 +140,30 @@ def cmd_quickstart(argv):
     # Step 1: Setup
     print("\n[1/3] Setting up skill index...")
     subprocess.run(
-        [sys.executable, "-m", "vault.indexer", "--skills-root", skills_path]
+        [
+            sys.executable,
+            "-m",
+            "vault.indexer",
+            "--skills-root",
+            skills_path,
+            "--output",
+            output,
+        ]
     )
 
     # Step 2: Link
     print("\n[2/3] Building connection graph...")
-    subprocess.run([sys.executable, "-m", "vault.linker"])
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "vault.linker",
+            "--skills-root",
+            skills_path,
+            "--output",
+            output,
+        ]
+    )
 
     # Step 3: Serve
     print("\n[3/3] Starting gateway...")
