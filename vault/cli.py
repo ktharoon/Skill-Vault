@@ -130,6 +130,9 @@ def cmd_quickstart(argv):
     workspace_path = args.get("workspace-path") or str(Path.home() / ".skill-vault")
     save_config(skills_path, workspace_path)
 
+    # Set environment variable so server process can find skills
+    os.environ["SKILLS_PATH"] = skills_path
+
     print("=" * 60)
     print("Skill Vault - Quick Start")
     print("=" * 60)
@@ -189,6 +192,12 @@ def cmd_setup(argv):
 def cmd_serve(argv):
     """Start the FastAPI gateway."""
     args = _parse_args(argv)
+    skills_path = args.get("skills-path")
+    if not skills_path:
+        config = load_config()
+        skills_path = config.get("skills_path")
+    if skills_path:
+        os.environ["SKILLS_PATH"] = skills_path
     port = args.get("port", "8000")
     subprocess.run(
         [sys.executable, "-m", "uvicorn", "vault.server:app", "--host", "0.0.0.0", "--port", port]
