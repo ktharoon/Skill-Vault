@@ -61,8 +61,8 @@ def _resolve_path(key: str, default: Path) -> Path:
 
 SKILLS_PATH = _resolve_path("skills", Path.home() / "Downloads" / "skills")
 VAULT_WORKSPACE = _resolve_path("workspace", Path.home() / ".skill-vault")
-INDEX_PATH = SKILLS_PATH.parent / "skills-index.json"
-LINKS_PATH = SKILLS_PATH.parent / "skills-links.json"
+INDEX_PATH = SKILLS_PATH / "skills-index.json"
+LINKS_PATH = SKILLS_PATH / "skills-links.json"
 VISUALIZER_PATH = Path(__file__).parent.parent / "visualizer" / "index.html"
 
 
