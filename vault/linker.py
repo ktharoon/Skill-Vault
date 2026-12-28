@@ -18,6 +18,14 @@ from pathlib import Path
 
 
 # ---------------------------------------------------------------------------
+# Paths
+# ---------------------------------------------------------------------------
+
+SKILLS_PATH = Path(os.environ.get("SKILLS_PATH", Path.home() / "Downloads" / "skills"))
+INDEX_PATH = SKILLS_PATH / "skills-index.json"
+LINKS_PATH = SKILLS_PATH / "skills-links.json"
+
+# ---------------------------------------------------------------------------
 # Relationship type detection
 # ---------------------------------------------------------------------------
 
