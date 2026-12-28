@@ -59,7 +59,7 @@ def _resolve_path(key: str, default: Path) -> Path:
     return default
 
 
-SKILLS_PATH = _resolve_path("skills", Path.home() / "Downloads" / "skills")
+SKILLS_PATH = _resolve_path("skills_path", Path.home() / "Downloads" / "skills")
 VAULT_WORKSPACE = _resolve_path("workspace", Path.home() / ".skill-vault")
 INDEX_PATH = SKILLS_PATH / "skills-index.json"
 LINKS_PATH = SKILLS_PATH / "skills-links.json"
