@@ -274,8 +274,8 @@ def main():
     )
     parser.add_argument(
         "--index",
-        default=r"C:\Users\Tharoon\Downloads\skills-index.json",
-        help="Path to skills-index.json (default: C:\\Users\\Tharoon\\Downloads\\skills-index.json)",
+        default=str(INDEX_PATH),
+        help=f"Path to skills-index.json (default: {INDEX_PATH})",
     )
     parser.add_argument(
         "--skills-root",
