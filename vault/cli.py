@@ -133,6 +133,9 @@ def cmd_quickstart(argv):
     # Set environment variable so server process can find skills
     os.environ["SKILLS_PATH"] = skills_path
 
+    # Output path for index and links
+    output = str(Path(skills_path) / "skills-index.json")
+
     print("=" * 60)
     print("Skill Vault - Quick Start")
     print("=" * 60)
