@@ -142,6 +142,7 @@ def cmd_quickstart(argv):
     print("=" * 60)
 
     # Step 1: Setup
+    output = str(Path(skills_path) / "skills-index.json")
     print("\n[1/3] Setting up skill index...")
     subprocess.run(
         [
