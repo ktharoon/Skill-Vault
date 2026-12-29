@@ -27,13 +27,6 @@ SKILLS_PATH = skills_path()
 INDEX_PATH = SKILLS_PATH / "skills-index.json"
 LINKS_PATH = SKILLS_PATH / "skills-links.json"
 
-# Parse args to override defaults
-_args_parser = argparse.ArgumentParser()
-_args_parser.add_argument("--index", default=str(INDEX_PATH))
-_args_parser.add_argument("--skills-root", default=str(SKILLS_PATH))
-_args_parser.add_argument("--output", default=str(LINKS_PATH))
-_args_parser.add_argument("--update-index", action="store_true", default=True)
-
 # ---------------------------------------------------------------------------
 # Relationship type detection
 # ---------------------------------------------------------------------------
@@ -288,13 +281,13 @@ def main():
     )
     parser.add_argument(
         "--skills-root",
-        default=r"C:\Users\Tharoon\Downloads\skills",
-        help="Root folder containing skill subfolders (default: C:\\Users\\Tharoon\\Downloads\\skills)",
+        default=str(SKILLS_PATH),
+        help=f"Root folder containing skill subfolders (default: {SKILLS_PATH})",
     )
     parser.add_argument(
         "--output",
-        default=r"C:\Users\Tharoon\Downloads\skills-links.json",
-        help="Output links JSON file path (default: C:\\Users\\Tharoon\\Downloads\\skills-links.json)",
+        default=str(LINKS_PATH),
+        help=f"Output links JSON file path (default: {LINKS_PATH})",
     )
     parser.add_argument(
         "--update-index",

@@ -22,6 +22,21 @@ keywords = [
     "visualization",
 ]
 license = { text = "MIT" }
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = [
+    "fastapi>=0.100.0",
+    "uvicorn[standard]>=0.23.0",
+    "python-multipart>=0.0.6",
+    "pydantic>=2.0.0",
+]
 
 [project.optional-dependencies]
 dev = [
@@ -44,11 +59,3 @@ vault = ["*.py"]
 Homepage = "https://github.com/ktharoon/Skill-Vault"
 Repository = "https://github.com/ktharoon/Skill-Vault"
 Issues = "https://github.com/ktharoon/Skill-Vault/issues"
-
-[project.classifiers]
-"Development Status" = ["4 - Beta"]
-"Intended Audience" = ["Developers"]
-"License" = ["OSI Approved :: MIT License"]
-"Programming Language" = ["Python :: 3", "Python :: 3.8", "Python :: 3.9", "Python :: 3.10", "Python :: 3.11", "Python :: 3.12"]
-"Operating System" = ["OS Independent"]
-"Topic" = ["Software Development :: Libraries :: Python Modules", "System :: Systems Administration", "Artificial Intelligence"]

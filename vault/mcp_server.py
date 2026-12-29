@@ -11,15 +11,17 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 from urllib import request, error
 
+from vault.paths import skills_path, workspace_path
+
 
 # ---------------------------------------------------------------------------
 # Paths
 # ---------------------------------------------------------------------------
 
-SKILLS_PATH = Path(os.environ.get("SKILLS_PATH", r"C:\Users\Tharoon\Downloads\skills"))
-VAULT_WORKSPACE = Path(os.environ.get("VAULT_WORKSPACE", r"C:\Users\Tharoon\vault-workspace"))
-INDEX_PATH = SKILLS_PATH.parent / "skills-index.json"
-LINKS_PATH = SKILLS_PATH.parent / "skills-links.json"
+SKILLS_PATH = skills_path()
+VAULT_WORKSPACE = workspace_path()
+INDEX_PATH = SKILLS_PATH / "skills-index.json"
+LINKS_PATH = SKILLS_PATH / "skills-links.json"
 RUNS_PATH = VAULT_WORKSPACE / "runs"
 GATEWAY_URL = os.environ.get("VAULT_GATEWAY_URL", "http://localhost:8000")
 
@@ -177,7 +179,12 @@ def _tool_call(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         skills = {s["id"]: s for s in _load_skills()}
         if skill_id not in skills:
             return {"error": f"skill not found: {skill_id}"}
-        return skills[skill_id]
+        md_path = SKILLS_PATH / skill_id / "SKILL.md"
+        if not md_path.is_file():
+            return {"error": f"SKILL.md not found: {md_path}"}
+        skill = {k: v for k, v in skills[skill_id].items() if k != "related"}
+        skill["instructions"] = md_path.read_text(encoding="utf-8", errors="replace")
+        return skill
 
     if name == "interview":
         return {
@@ -308,7 +315,9 @@ def _read_line() -> Optional[str]:
 
 def run() -> None:
     """Main MCP stdio loop. Read JSON-RPC messages from stdin, write responses to stdout."""
-    initialized = False
+    # MCP messages are UTF-8; Windows pipes default to a legacy code page
+    sys.stdin.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8")
 
     while True:
         line = _read_line()
@@ -335,10 +344,10 @@ def run() -> None:
                     "serverInfo": {"name": "skill-vault", "version": "0.1.0"},
                 },
             })
-            initialized = True
             continue
 
-        if method == "initialized":
+        # Notifications have no id and must not get a reply
+        if msg_id is None:
             continue
 
         if method == "ping":
@@ -354,7 +363,15 @@ def run() -> None:
             tool_args = params.get("arguments", {})
             try:
                 result = _tool_call(tool_name, tool_args)
-                _send({"jsonrpc": "2.0", "id": msg_id, "result": result})
+                # Tool results must be wrapped in a list of content blocks
+                _send({
+                    "jsonrpc": "2.0",
+                    "id": msg_id,
+                    "result": {
+                        "content": [{"type": "text", "text": json.dumps(result, ensure_ascii=False)}],
+                        "isError": "error" in result and "run_id" not in result,
+                    },
+                })
             except Exception as e:
                 _send({
                     "jsonrpc": "2.0",

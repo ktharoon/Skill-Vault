@@ -8,7 +8,7 @@ Serves:
 """
 
 import json
-import os
+import re
 import asyncio
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -18,6 +18,8 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
+
+from vault.paths import skills_path, workspace_path
 
 app = FastAPI(title="Skill Vault Gateway", version="0.1.0")
 
@@ -33,34 +35,8 @@ app.add_middleware(
 # Paths
 # ---------------------------------------------------------------------------
 
-CONFIG_FILE = Path.home() / ".skill-vault" / "config.json"
-
-
-def _load_config() -> dict:
-    """Load vault config from ~/.skill-vault/config.json."""
-    try:
-        if CONFIG_FILE.is_file():
-            with open(CONFIG_FILE, "r", encoding="utf-8") as f:
-                return json.load(f)
-    except Exception:
-        pass
-    return {}
-
-
-def _resolve_path(key: str, default: Path) -> Path:
-    """Resolve a path from env var > config file > default."""
-    env_val = os.environ.get(key.upper())
-    if env_val:
-        return Path(env_val)
-    config = _load_config()
-    saved = config.get(key.lower())
-    if saved:
-        return Path(saved)
-    return default
-
-
-SKILLS_PATH = _resolve_path("skills_path", Path.home() / "Downloads" / "skills")
-VAULT_WORKSPACE = _resolve_path("workspace", Path.home() / ".skill-vault")
+SKILLS_PATH = skills_path()
+VAULT_WORKSPACE = workspace_path()
 INDEX_PATH = SKILLS_PATH / "skills-index.json"
 LINKS_PATH = SKILLS_PATH / "skills-links.json"
 VISUALIZER_PATH = Path(__file__).parent.parent / "visualizer" / "index.html"
@@ -299,6 +275,7 @@ def _read_skill_md(skill_id: str) -> Optional[Dict[str, Any]]:
         "description": fields.get("description", ""),
         "allowed_tools": fields.get("allowed-tools", ""),
         "body_preview": body[:500],
+        "instructions": body,
     }
 
 
@@ -317,7 +294,9 @@ def _simulate_skill_output(skill_def: Dict[str, Any], task: str) -> Dict[str, An
         "status": "completed",
         "skill_id": skill_id,
         "message": f"Executed {skill_id}",
-        "skill_def": skill_def,
+        "instructions": skill_def.get("instructions", ""),
+        "skill_def": {k: v for k, v in skill_def.items()
+                      if k not in ("related", "instructions", "body_preview")},
         "simulated_output": output_text,
     }
 
@@ -402,6 +381,7 @@ async def run_chain(request: ChainRequest):
             "execution_order": result.get("execution_order", []),
             "completed": result.get("completed", []),
             "failed": result.get("failed", []),
+            "outputs": workspace.get_run_outputs(VAULT_WORKSPACE / "runs" / run_id),
         }
 
     except HTTPException:

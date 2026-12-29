@@ -131,7 +131,7 @@ def cmd_quickstart(argv):
     save_config(skills_path, workspace_path)
 
     # Set environment variable so server process can find skills
-    os.environ["SKILLS"] = skills_path
+    os.environ["SKILLS_PATH"] = skills_path
 
     # Output paths for index and links
     index_output = str(Path(skills_path) / "skills-index.json")
@@ -210,6 +210,19 @@ def cmd_setup(argv):
             skills_path,
             "--output",
             output,
+        ]
+    )
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "vault.linker",
+            "--skills-root",
+            skills_path,
+            "--index",
+            output,
+            "--output",
+            str(Path(skills_path) / "skills-links.json"),
         ]
     )
 

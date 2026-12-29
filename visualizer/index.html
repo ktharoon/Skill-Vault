@@ -343,7 +343,7 @@
       Illustration: 0x10b981,
       'Images / Assets': 0xf97316,
       'QA / Audit': 0x6366f1,
-      Three.js: 0x06b6d4,
+      'Three.js': 0x06b6d4,
       Video: 0xef4444,
       'Web / Build Tools': 0x84cc16,
       'Web UI': 0x3b82f6,
@@ -389,7 +389,7 @@
     function setupThree() {
       scene = new THREE.Scene();
       scene.background = new THREE.Color(0x050508);
-      scene.fog = new THREE.FogExp2(0x050508, 0.012);
+      scene.fog = new THREE.FogExp2(0x050508, 0.0025);
 
       camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 1500);
       camera.position.set(0, 70, 170);
@@ -523,7 +523,7 @@
         const material = new THREE.MeshStandardMaterial({
           color: color,
           emissive: color,
-          emissiveIntensity: 0.12,
+          emissiveIntensity: 0.6,
           roughness: 0.35,
         });
         const mesh = new THREE.Mesh(geometry, material);
@@ -538,7 +538,7 @@
         scene.add(mesh);
         nodeMeshes.push(mesh);
         nodes.set(skill.id, mesh);
-        targetEmissive[skill.id] = 0.12;
+        targetEmissive[skill.id] = 0.6;
 
         // Progress ring (initially hidden)
         const ringGeo = new THREE.RingGeometry(2.8, 3.2, 32);
@@ -556,7 +556,7 @@
       });
 
       // Create edges
-      const edgeMaterial = new THREE.LineBasicMaterial({ color: 0x222222, transparent: true, opacity: 0.18 });
+      const edgeMaterial = new THREE.LineBasicMaterial({ color: 0x5566aa, transparent: true, opacity: 0.18 });
       linksData.forEach(link => {
         const fromNode = nodes.get(link.source);
         const toNode = nodes.get(link.target);
@@ -657,7 +657,7 @@
         targetEmissive[skillId] = 0.3;
       } else {
         mesh.scale.setScalar(1.0);
-        targetEmissive[skillId] = 0.12;
+        targetEmissive[skillId] = 0.6;
       }
 
       if (detailName.textContent === mesh.userData.skillName) {
@@ -796,7 +796,7 @@
 
         // Smooth emissive transition
         const currentEmissive = mesh.material.emissiveIntensity;
-        const target = targetEmissive[skillId] !== undefined ? targetEmissive[skillId] : 0.12;
+        const target = targetEmissive[skillId] !== undefined ? targetEmissive[skillId] : 0.6;
         mesh.material.emissiveIntensity += (target - currentEmissive) * 0.08;
 
         // Running pulse
