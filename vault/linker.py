@@ -16,14 +16,23 @@ import sys
 import argparse
 from pathlib import Path
 
+from vault.paths import skills_path
+
 
 # ---------------------------------------------------------------------------
 # Paths
 # ---------------------------------------------------------------------------
 
-SKILLS_PATH = Path(os.environ.get("SKILLS_PATH", Path.home() / "Downloads" / "skills"))
+SKILLS_PATH = skills_path()
 INDEX_PATH = SKILLS_PATH / "skills-index.json"
 LINKS_PATH = SKILLS_PATH / "skills-links.json"
+
+# Parse args to override defaults
+_args_parser = argparse.ArgumentParser()
+_args_parser.add_argument("--index", default=str(INDEX_PATH))
+_args_parser.add_argument("--skills-root", default=str(SKILLS_PATH))
+_args_parser.add_argument("--output", default=str(LINKS_PATH))
+_args_parser.add_argument("--update-index", action="store_true", default=True)
 
 # ---------------------------------------------------------------------------
 # Relationship type detection
